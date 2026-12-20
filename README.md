@@ -18,7 +18,7 @@ It ships with the full reproducible build pipeline, upstream `Inter` TTF sources
 - **Metric calibration**: Calibrates UPM scaling and advance widths across printable ASCII (`0x20–0x7E`) and common transit punctuation (`·`, `•`, `–`, `—`) while keeping native `Inter` outlines intact whenever proportional sidebearing adjustment suffices.
 - **Tabular transit numerals**: Standardizes digits `0–9` and `*.tf` to `0.5562em` advance width with controlled ink width; derives a clean uniform-shaft `1` (`0.728em` cap height, no bottom serif) and softly curved `7` from `Inter`'s native outlines.
 - **Kerning cleanup**: Zeroes all digit-involving GPOS kerning pairs and dampens residual non-digit micro-kerning.
-- **OFL metadata**: Writes full `RMG Sans` family identity and dual SIL OFL 1.1 copyright notices into the OpenType `name` table.
+- **OFL metadata**: Writes full `RMG Sans` family identity, `OS/2.achVendID = "RMG "`, dual SIL OFL 1.1 copyright notices, attribution-only trademark/designer notices, and an embedded modification and SIL OFL 1.1 section 4 non-endorsement description (`nameID=10`) into Windows Unicode `(3, 1, 0x409)` `name` records while removing legacy Mac `platformID=1` and upstream `nameID=12` records.
 
 ## Directory Layout
 
