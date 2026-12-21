@@ -136,6 +136,9 @@ def sculpt_one_locked(
     shear: float,
     tabular_adv_em: float = 0.5562,
     target_top_em: float = 0.728,
+    stem_scale: float | None = None,
+    tip_h_ratio: float | None = None,
+    center_factor: float | None = None,
 ):
     """Derive a clean grotesque digit '1' from Inter's native 8-vertex 'one' outline.
 
@@ -149,7 +152,9 @@ def sculpt_one_locked(
 
     target_h = target_top_em * new_upm
     scale_y = target_h / y_top_orig
-    stem_w = stem_w_orig * scale_y * (0.99 if is_bold else 1.02)
+    effective_stem_scale = stem_scale if stem_scale is not None else (0.84 if is_bold else 0.93)
+    effective_tip_h_ratio = tip_h_ratio if tip_h_ratio is not None else (0.155 if is_bold else 0.109)
+    stem_w = stem_w_orig * scale_y * effective_stem_scale
     beak_reach = (0.194 if is_bold else 0.200) * new_upm
 
     x_tip, xl = 0.0, beak_reach
@@ -157,7 +162,7 @@ def sculpt_one_locked(
     x_top_l = xl
 
     y_tip_bot = target_h * (0.560 if is_bold else 0.600)
-    tip_h = target_h * (0.162 if is_bold else 0.125)
+    tip_h = target_h * effective_tip_h_ratio
     y_tip_top = y_tip_bot + tip_h
     y_neck = target_h * (0.740 if is_bold else 0.765)
 
@@ -184,7 +189,8 @@ def sculpt_one_locked(
     slanted_xs = [x + shear * y for x, y in raw_pts]
     s_min, s_max = min(slanted_xs), max(slanted_xs)
     adv_px = tabular_adv_em * new_upm
-    dx = (adv_px - (s_max - s_min)) * (0.33 if is_bold else 0.31) - s_min
+    effective_center = center_factor if center_factor is not None else (0.43 if is_bold else 0.42)
+    dx = (adv_px - (s_max - s_min)) * effective_center - s_min
 
     def place(pt: tuple[float, float]) -> tuple[int, int]:
         return (round(pt[0] + shear * pt[1] + dx), round(pt[1]))
@@ -197,6 +203,82 @@ def sculpt_one_locked(
     pen.qCurveTo(place(ctrl_bot), place((x_tip, y_tip_bot)))
     pen.lineTo(place((x_tip, y_tip_top)))
     pen.qCurveTo(place(ctrl_top), place((x_top_l, y_top)))
+    pen.closePath()
+    return pen.glyph()
+
+
+def sculpt_four_locked(
+    fitted_glyph,
+    glyf_table,
+    new_upm: int,
+    shear: float,
+    target_stem_w: float,
+    left_extend_em: float,
+    bar_lift_em: float = 0.0,
+    top_width_ratio: float = 0.96,
+):
+    """Refine fitted Inter digit '4': extend left overhang, lift crossbar, and match stem width to '1'.
+
+    Preserves the tabular advance width, right sidebearing, crossbar thickness, cap height,
+    and perpendicular diagonal thickness in upright glyph space.
+    """
+    coords, _, _ = fitted_glyph.getCoordinates(glyf_table)
+    u = [(x - shear * y, float(y)) for x, y in coords]
+
+    dy_bar = bar_lift_em * new_upm
+    x_left_orig, y_bar_bot_orig = u[0]
+    y_bar_bot = y_bar_bot_orig + dy_bar
+    y_bar_top_left = u[1][1] + dy_bar
+    x_apex_orig, y_top = u[2]
+    x_stem_r = u[3][0]
+    y_bar_top = u[4][1] + dy_bar
+    x_right = u[5][0]
+    y_in_top = u[12][1]
+    x_in_bl_orig, y_in_bl_orig = u[14]
+    y_in_bl = y_in_bl_orig + dy_bar
+
+    dx_o, dy_o = x_apex_orig - x_left_orig, y_top - u[1][1]
+    len_o = math.hypot(dx_o, dy_o)
+    diag_w = abs(dy_o * (x_in_bl_orig - x_left_orig) - dx_o * (y_in_bl_orig - u[1][1])) / len_o
+
+    x_left = x_left_orig - left_extend_em * new_upm
+    x_stem_l = x_stem_r - target_stem_w
+    x_apex = x_stem_r - target_stem_w * top_width_ratio
+
+    dx, dy = x_apex - x_left, y_top - y_bar_top_left
+    diag_len = math.hypot(dx, dy)
+    x_off = diag_w * diag_len / dy
+
+    def inner_x(y: float) -> float:
+        return x_left + (y - y_bar_top_left) * (dx / dy) + x_off
+
+    x_in_top_r = x_stem_l
+    x_in_top_l = min(inner_x(y_in_top), x_in_top_r - 6.0)
+    x_in_bot = inner_x(y_in_bl)
+
+    def place(x: float, y: float) -> tuple[int, int]:
+        return (round(x + shear * y), round(y))
+
+    pen = TTGlyphPen(None)
+    # Outer contour
+    pen.moveTo(place(x_left, y_bar_bot))
+    pen.lineTo(place(x_left, y_bar_top_left))
+    pen.lineTo(place(x_apex, y_top))
+    pen.lineTo(place(x_stem_r, y_top))
+    pen.lineTo(place(x_stem_r, y_bar_top))
+    pen.lineTo(place(x_right, y_bar_top))
+    pen.lineTo(place(x_right, y_bar_bot))
+    pen.lineTo(place(x_stem_r, y_bar_bot))
+    pen.lineTo(place(x_stem_r, 0))
+    pen.lineTo(place(x_stem_l, 0))
+    pen.lineTo(place(x_stem_l, y_bar_bot))
+    pen.closePath()
+    # Inner counter contour
+    pen.moveTo(place(x_stem_l, y_bar_top))
+    pen.lineTo(place(x_in_top_r, y_in_top))
+    pen.lineTo(place(x_in_top_l, y_in_top))
+    pen.lineTo(place(x_in_bot, y_in_bl))
+    pen.lineTo(place(x_in_bot, y_bar_top))
     pen.closePath()
     return pen.glyph()
 
@@ -510,6 +592,24 @@ def build_rmg_sans_face(
     tabular_adv = float(calibration.get("tabularDigitAdvance", 0.5562))
     space_adv = float(calibration.get("spaceAdvance", 0.2778))
     one_top_h = float(calibration.get("oneTopHeight", 0.728))
+    one_stem_scale = float(
+        calibration.get("oneStemScaleBold", 0.84) if is_bold else calibration.get("oneStemScaleRegular", 0.93)
+    )
+    one_tip_h_ratio = float(
+        calibration.get("oneTipHeightRatioBold", 0.155) if is_bold else calibration.get("oneTipHeightRatioRegular", 0.109)
+    )
+    one_center_factor = float(
+        calibration.get("oneCenterFactorBold", 0.43) if is_bold else calibration.get("oneCenterFactorRegular", 0.42)
+    )
+    four_left_ext = float(
+        calibration.get("fourLeftExtendBold", 0.028) if is_bold else calibration.get("fourLeftExtendRegular", 0.024)
+    )
+    four_bar_lift = float(
+        calibration.get("fourBarLiftBold", 0.015) if is_bold else calibration.get("fourBarLiftRegular", 0.018)
+    )
+    four_top_w_ratio = float(
+        calibration.get("fourTopWidthRatioBold", 0.98) if is_bold else calibration.get("fourTopWidthRatioRegular", 0.96)
+    )
     seven_top_h = float(calibration.get("sevenTopHeight", 0.716))
     seven_bend = float(calibration.get("sevenBendStrength", 0.70))
     digit_cap_h = float(calibration.get("digitCapHeight", 0.718))
@@ -548,23 +648,58 @@ def build_rmg_sans_face(
             min_letter_total_sb=min_letter_sb,
         )
 
-    # 2. Build tabular 0-9 (sculpted 1 & 7, pure Inter outlines for 0,2-6,8-9) and mirror to *.tf.
+    # 2. Build tabular 0-9 (sculpted 1, 4 & 7, pure Inter outlines for 0,2-3,5-6,8-9) and mirror to *.tf.
     target_adv = round(tabular_adv * new_upm)
     digit_gns: dict[str, str] = {}
+    one_stem_w = 0.0
+    # Compute '1' first so '4' can match its adjusted vertical stem width exactly.
+    one_gn = cmap[ord("1")]
+    one_orig = glyf[one_gn]
+    one_orig.recalcBounds(glyf)
+    one_sculpted = sculpt_one_locked(
+        one_orig,
+        glyf,
+        new_upm,
+        is_bold,
+        shear,
+        tabular_adv_em=tabular_adv,
+        target_top_em=one_top_h,
+        stem_scale=one_stem_scale,
+        tip_h_ratio=one_tip_h_ratio,
+        center_factor=one_center_factor,
+    )
+    one_coords, _, _ = one_sculpted.getCoordinates(glyf)
+    one_bottom_xs = sorted(x - shear * y for x, y in one_coords if abs(y) <= 2.0)
+    one_stem_w = one_bottom_xs[1] - one_bottom_xs[0]
+
     for d in "0123456789":
         gn = cmap[ord(d)]
         digit_gns[d] = gn
         g = glyf[gn]
         g.recalcBounds(glyf)
         if d == "1":
-            ng = sculpt_one_locked(
+            ng = one_sculpted
+        elif d == "4":
+            fitted_four = fit_inter_digit_clean(
+                glyph_set,
+                gn,
                 g,
                 glyf,
                 new_upm,
-                is_bold,
                 shear,
+                max_ink_w,
+                digit_cap_h,
                 tabular_adv_em=tabular_adv,
-                target_top_em=one_top_h,
+            )
+            ng = sculpt_four_locked(
+                fitted_four,
+                glyf,
+                new_upm,
+                shear,
+                target_stem_w=one_stem_w,
+                left_extend_em=four_left_ext,
+                bar_lift_em=four_bar_lift,
+                top_width_ratio=four_top_w_ratio,
             )
         elif d == "7":
             ng = sculpt_seven_locked(
@@ -629,6 +764,13 @@ def verify_rmg_sans_font(
     max_ink_w = float(face_spec["maxDigitInkWidth"])
     descriptors = face_spec.get("descriptors") or {}
     subfamily = subfamily_from_descriptors(descriptors)
+    is_bold = str(descriptors.get("weight", "400")) == "700"
+    four_left_ext = float(
+        calibration.get("fourLeftExtendBold", 0.032) if is_bold else calibration.get("fourLeftExtendRegular", 0.025)
+    )
+    four_bar_lift = float(
+        calibration.get("fourBarLiftBold", 0.016) if is_bold else calibration.get("fourBarLiftRegular", 0.02)
+    )
 
     # 1. Digits 0-9 and *.tf advance width and upright ink width checks.
     digit_gns: set[str] = set()
@@ -639,6 +781,7 @@ def verify_rmg_sans_font(
         check_gns = [gn] + ([tf_gn] if tf_gn in glyf else [])
         if tf_gn in glyf:
             digit_gns.add(tf_gn)
+        allowed_ink_em = max_ink_w + (four_left_ext if d == "4" else 0.0) + 0.003
         for cur_gn in check_gns:
             adv_em = hmtx[cur_gn][0] / upm
             if abs(adv_em - tabular_adv) > 0.001:
@@ -648,9 +791,9 @@ def verify_rmg_sans_font(
             coords, _, _ = glyf[cur_gn].getCoordinates(glyf)
             uxs = [x - shear * y for x, y in coords]
             ink_em = (max(uxs) - min(uxs)) / upm
-            if ink_em > max_ink_w + 0.003:
+            if ink_em > allowed_ink_em:
                 raise ValueError(
-                    f"{family} {subfamily} glyph '{cur_gn}' upright ink width {ink_em:.4f}em > {max_ink_w:.4f}em"
+                    f"{family} {subfamily} glyph '{cur_gn}' upright ink width {ink_em:.4f}em > {allowed_ink_em - 0.003:.4f}em"
                 )
 
     # 2. Digit '1' geometry: cap height, equal top/bottom shaft width, no bottom serif.
@@ -672,6 +815,18 @@ def verify_rmg_sans_font(
         raise ValueError(
             f"{family} {subfamily} digit '1' top shaft width ({top_w:.1f}) != bottom shaft width ({bottom_w:.1f})"
         )
+
+    # 2b. Digit '4' vertical stem width must match digit '1' vertical stem width (upper and lower).
+    four_g = glyf[cmap[ord("4")]]
+    four_coords, _, _ = four_g.getCoordinates(glyf)
+    four_pts = [(x - shear * y, float(y)) for x, y in four_coords]
+    four_lower_w = four_pts[8][0] - four_pts[9][0]
+    four_upper_w = four_pts[4][0] - four_pts[11][0]
+    for part, fw in (("lower", four_lower_w), ("upper", four_upper_w)):
+        if abs(fw - bottom_w) > 3.0:
+            raise ValueError(
+                f"{family} {subfamily} digit '4' {part} stem width ({fw:.1f}) != digit '1' stem width ({bottom_w:.1f})"
+            )
 
     # 3. Digit '7' must contain quadratic Bezier curve control points (off-curve flags).
     seven_g = glyf[cmap[ord("7")]]

@@ -7,6 +7,18 @@
         "tabularDigitAdvance": 0.5562,
         "spaceAdvance": 0.2778,
         "oneTopHeight": 0.728,
+        "oneStemScaleRegular": 0.93,
+        "oneStemScaleBold": 0.84,
+        "oneTipHeightRatioRegular": 0.109,
+        "oneTipHeightRatioBold": 0.155,
+        "oneCenterFactorRegular": 0.42,
+        "oneCenterFactorBold": 0.43,
+        "fourLeftExtendRegular": 0.024,
+        "fourLeftExtendBold": 0.028,
+        "fourBarLiftRegular": 0.018,
+        "fourBarLiftBold": 0.015,
+        "fourTopWidthRatioRegular": 0.96,
+        "fourTopWidthRatioBold": 0.98,
         "sevenTopHeight": 0.716,
         "sevenBendStrength": 0.7,
         "digitCapHeight": 0.718,
@@ -23,7 +35,7 @@
                 "style": "normal"
             },
             "letterScale": 0.955,
-            "maxDigitInkWidth": 0.448,
+            "maxDigitInkWidth": 0.46,
             "widthProfile": "regular"
         },
         {
@@ -34,7 +46,7 @@
                 "style": "normal"
             },
             "letterScale": 0.985,
-            "maxDigitInkWidth": 0.43,
+            "maxDigitInkWidth": 0.448,
             "widthProfile": "bold"
         },
         {
@@ -45,7 +57,7 @@
                 "style": "italic"
             },
             "letterScale": 0.95,
-            "maxDigitInkWidth": 0.448,
+            "maxDigitInkWidth": 0.46,
             "widthProfile": "regular"
         },
         {
@@ -56,7 +68,7 @@
                 "style": "italic"
             },
             "letterScale": 0.98,
-            "maxDigitInkWidth": 0.43,
+            "maxDigitInkWidth": 0.448,
             "widthProfile": "bold"
         }
     ]
