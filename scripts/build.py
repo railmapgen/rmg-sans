@@ -93,18 +93,27 @@ TABULAR_DIGIT_GLYPHS: dict[str, str] = {
     "9": "nine.tf",
 }
 
+RMG_SANS_VENDOR_ID = "RMG "
 RMG_SANS_COPYRIGHT = (
     "Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter); "
     "Copyright (c) 2026 Rail Map Toolkit."
 )
 RMG_SANS_VERSION = "Version 4.001;RMG-1.0"
-RMG_SANS_MANUFACTURER = "Rail Map Toolkit (derived from The Inter Project Authors)"
+RMG_SANS_TRADEMARK = "RMG Sans is derived from Inter. Inter is a trademark of rsms."
+RMG_SANS_MANUFACTURER = "Rail Map Toolkit"
+RMG_SANS_DESIGNER = "Rasmus Andersson (original Inter design); modified by Rail Map Toolkit"
+RMG_SANS_DESCRIPTION = (
+    "Derived from Inter v4.001 (SIL OFL 1.1) with global UPM scaling, calibrated advance "
+    "widths across printable ASCII and transit punctuation, uniform tabular digits "
+    "(0-9 and *.tf) with redesigned 1 and 7 outlines, and adjusted GPOS kerning. "
+    "Upstream authors are credited for attribution only and do not endorse this modified version."
+)
 RMG_SANS_URL = "https://railmapgen.org"
 RMG_SANS_LICENSE = (
     "This Font Software is licensed under the SIL Open Font License, Version 1.1. "
-    "This license is available with a FAQ at: https://scripts.sil.org/OFL"
+    "This license is available with a FAQ at: https://openfontlicense.org"
 )
-RMG_SANS_LICENSE_URL = "https://scripts.sil.org/OFL"
+RMG_SANS_LICENSE_URL = "https://openfontlicense.org"
 
 
 def subfamily_from_descriptors(descriptors: dict[str, str]) -> str:
@@ -521,10 +530,29 @@ def refine_gpos_kerning(tt: TTFont, digit_set: set[str], non_digit_damp: float =
 
 
 def rename_font_family(tt: TTFont, new_family: str, subfamily: str) -> None:
-    """Write complete RMG Sans family identity and dual SIL OFL 1.1 copyright metadata to the name table."""
+    """Write RMG Sans OpenType name and OS/2 metadata complying with SIL OFL 1.1.
+
+    Design rationale:
+    - Replace upstream OS/2.achVendID ('RSMS') with 'RMG ' and remove stale upstream
+      nameID=12 (Designer URL pointing to rsms.me) so attribution never implies upstream
+      endorsement under SIL OFL 1.1 section 4.
+    - Drop legacy Mac platformID=1 name records instead of maintaining asymmetric dual-platform
+      duplicates; Windows Unicode (3, 1, 0x409) is universally read by modern browsers, OSes,
+      and fontdb/resvg.
+    """
     ps_sub = subfamily.replace(" ", "")
     ps_name = f"{new_family.replace(' ', '')}-{ps_sub}"
     full_name = f"{new_family} {subfamily}" if subfamily != "Regular" else new_family
+
+    tt["OS/2"].achVendID = RMG_SANS_VENDOR_ID
+
+    name_table = tt["name"]
+    name_table.names = [
+        record
+        for record in name_table.names
+        if record.platformID != 1 and record.nameID != 12
+    ]
+
     updates = {
         0: RMG_SANS_COPYRIGHT,
         1: new_family,
@@ -533,7 +561,10 @@ def rename_font_family(tt: TTFont, new_family: str, subfamily: str) -> None:
         4: full_name,
         5: RMG_SANS_VERSION,
         6: ps_name,
+        7: RMG_SANS_TRADEMARK,
         8: RMG_SANS_MANUFACTURER,
+        9: RMG_SANS_DESIGNER,
+        10: RMG_SANS_DESCRIPTION,
         11: RMG_SANS_URL,
         13: RMG_SANS_LICENSE,
         14: RMG_SANS_LICENSE_URL,
@@ -541,8 +572,7 @@ def rename_font_family(tt: TTFont, new_family: str, subfamily: str) -> None:
         17: subfamily,
     }
     for nid, val in updates.items():
-        tt["name"].setName(val, nid, 3, 1, 0x409)
-        tt["name"].setName(val, nid, 1, 0, 0)
+        name_table.setName(val, nid, 3, 1, 0x409)
 
 
 def build_rmg_sans_face(
@@ -855,18 +885,39 @@ def verify_rmg_sans_font(
                                         f"{family} {subfamily} non-zero digit class kerning ({cl1}, {cl2})={val}"
                                     )
 
-    # 6. Verify name table metadata matches RMG Sans and SIL OFL 1.1 requirements.
+    # 6. Verify OS/2 vendor ID and name table metadata match RMG Sans and SIL OFL 1.1 requirements.
+    actual_vendor = font["OS/2"].achVendID
+    if actual_vendor != RMG_SANS_VENDOR_ID:
+        raise ValueError(
+            f"{family} {subfamily} OS/2.achVendID mismatch: got {actual_vendor!r}, expected {RMG_SANS_VENDOR_ID!r}"
+        )
+
     name_table = font["name"]
+    if any(record.platformID == 1 for record in name_table.names):
+        raise ValueError(f"{family} {subfamily} must not contain legacy Mac platformID=1 name records")
+    if any(record.nameID == 12 for record in name_table.names):
+        raise ValueError(f"{family} {subfamily} must not contain upstream nameID=12 designer URL records")
+
     ps_sub = subfamily.replace(" ", "")
     expected_ps = f"{family.replace(' ', '')}-{ps_sub}"
+    expected_full = f"{family} {subfamily}" if subfamily != "Regular" else family
     expected_names = {
         0: RMG_SANS_COPYRIGHT,
         1: family,
         2: subfamily,
+        3: f"4.001;RMG;{expected_ps}",
+        4: expected_full,
+        5: RMG_SANS_VERSION,
         6: expected_ps,
+        7: RMG_SANS_TRADEMARK,
         8: RMG_SANS_MANUFACTURER,
+        9: RMG_SANS_DESIGNER,
+        10: RMG_SANS_DESCRIPTION,
+        11: RMG_SANS_URL,
         13: RMG_SANS_LICENSE,
         14: RMG_SANS_LICENSE_URL,
+        16: family,
+        17: subfamily,
     }
     for nid, expected_val in expected_names.items():
         actual_val = name_table.getName(nid, 3, 1, 0x409)

@@ -52,6 +52,32 @@ class RmgSansCalibrationTests(unittest.TestCase):
                 face_spec,
             )
 
+            for fmt, font_bytes in (("ttf", ttf_bytes), ("woff2", woff2_bytes)):
+                font = TTFont(BytesIO(font_bytes), recalcTimestamp=False)
+                self.assertEqual(font["OS/2"].achVendID, "RMG ", f"{face_spec['outputStem']} {fmt}")
+                name_table = font["name"]
+                self.assertFalse(
+                    any(record.platformID == 1 for record in name_table.names),
+                    f"{face_spec['outputStem']} {fmt} should not have platformID=1 records",
+                )
+                self.assertFalse(
+                    any(record.nameID == 12 for record in name_table.names),
+                    f"{face_spec['outputStem']} {fmt} should not have nameID=12 records",
+                )
+                for nid, expected_val in (
+                    (7, rmg_sans.RMG_SANS_TRADEMARK),
+                    (8, rmg_sans.RMG_SANS_MANUFACTURER),
+                    (9, rmg_sans.RMG_SANS_DESIGNER),
+                    (10, rmg_sans.RMG_SANS_DESCRIPTION),
+                    (11, rmg_sans.RMG_SANS_URL),
+                    (13, rmg_sans.RMG_SANS_LICENSE),
+                    (14, rmg_sans.RMG_SANS_LICENSE_URL),
+                ):
+                    record = name_table.getName(nid, 3, 1, 0x409)
+                    self.assertIsNotNone(record, f"{face_spec['outputStem']} {fmt} missing nameID={nid}")
+                    self.assertEqual(record.toUnicode(), expected_val)
+                font.close()
+
 
 if __name__ == "__main__":
     unittest.main()
